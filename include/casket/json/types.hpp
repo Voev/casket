@@ -6,6 +6,7 @@
 namespace casket::json
 {
 
+using String = std::string;
 using Integer = int64_t;
 using Float = double;
 using Boolean = bool;

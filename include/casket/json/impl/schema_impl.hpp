@@ -1,5 +1,6 @@
 #pragma once
 
+#include <set>
 #include <sstream>
 #include <casket/json/schema.hpp>
 
@@ -86,11 +87,55 @@ inline bool Schema::validate(Value& root, std::vector<std::string>& errors) cons
         return false;
     }
 
+    std::set<std::string> knownPaths;
+    for (const auto& spec : specs_)
+    {
+        std::string path(spec->getPath());
+        knownPaths.insert(path);
+
+        size_t pos = 0;
+        while ((pos = path.find('.', pos)) != std::string::npos)
+        {
+            knownPaths.insert(path.substr(0, pos));
+            ++pos;
+        }
+    }
+
+    std::vector<std::string> unknown;
+    std::function<void(const Object*, const std::string&)> checkUnknown;
+
+    checkUnknown = [&](const Object* current, const std::string& prefix)
+    {
+        for (const auto& [key, val] : current->fields)
+        {
+            std::string fullPath = prefix.empty() ? key : prefix + "." + key;
+
+            if (knownPaths.find(fullPath) == knownPaths.end())
+            {
+                unknown.push_back(fullPath);
+                continue;
+            }
+
+            if (const auto* nested = val.get<Object>())
+            {
+                checkUnknown(nested, fullPath);
+            }
+        }
+    };
+
+    checkUnknown(obj, "");
+
     std::vector<std::string> missing;
 
     for (const auto& spec : specs_)
     {
         const Value* value = getValueByPath(obj, std::string(spec->getPath()));
+
+        if (!value && spec->getDefault().has_value())
+        {
+            Value def = std::move(*spec->getDefault());
+            setValueByPath(obj, std::string(spec->getPath()), std::move(def));
+        }
 
         if (spec->isRequired() && !value)
         {
@@ -106,13 +151,6 @@ inline bool Schema::validate(Value& root, std::vector<std::string>& errors) cons
                 errors.push_back(std::move(error));
             }
         }
-
-        if (!value && spec->getDefault().has_value())
-        {
-            Value def = std::move(*spec->getDefault());
-            std::string path(spec->getPath());
-            setValueByPath(obj, path, std::move(def));
-        }
     }
 
     if (!missing.empty())
@@ -122,7 +160,23 @@ inline bool Schema::validate(Value& root, std::vector<std::string>& errors) cons
         {
             msg += missing[i];
             if (i < missing.size() - 1)
+            {
                 msg += ", ";
+            }
+        }
+        errors.push_back(std::move(msg));
+    }
+
+    if (!unknown.empty())
+    {
+        std::string msg = "Unknown parameters: ";
+        for (size_t i = 0; i < unknown.size(); ++i)
+        {
+            msg += unknown[i];
+            if (i < unknown.size() - 1)
+            {
+                msg += ", ";
+            }
         }
         errors.push_back(std::move(msg));
     }
