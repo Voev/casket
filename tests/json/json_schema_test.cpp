@@ -3,6 +3,19 @@
 
 using namespace casket::json;
 
+namespace
+{
+
+std::string joinErrors(const std::vector<std::string>& errors)
+{
+    std::string s;
+    for (const auto& e : errors)
+        s += e + "\n";
+    return s;
+}
+
+} // namespace
+
 class JsonSchemaTest : public ::testing::Test
 {
 protected:
@@ -47,9 +60,9 @@ protected:
 TEST_F(JsonSchemaTest, SchemaValidationSuccess)
 {
     Schema schema;
-    schema.add(TypedParamSpec<std::string>("name", "Name", true));
-    schema.add(TypedParamSpec<Integer>("age", "Age", false, 18));
-    schema.add(TypedParamSpec<Boolean>("active", "Active", false, true));
+    schema.add(TypedParamSpec<String>("name", "Name").required());
+    schema.add(TypedParamSpec<Integer>("age", "Age"));
+    schema.add(TypedParamSpec<Boolean>("active", "Active"));
 
     Value parsed = parseDSL("{ name: \"Alex\", age: 30, active: true }");
     std::vector<std::string> errors;
@@ -60,8 +73,8 @@ TEST_F(JsonSchemaTest, SchemaValidationSuccess)
 TEST_F(JsonSchemaTest, SchemaValidationMissingRequired)
 {
     Schema schema;
-    schema.add(TypedParamSpec<std::string>("name", "Name", true));
-    schema.add(TypedParamSpec<Integer>("age", "Age", false, 18));
+    schema.add(TypedParamSpec<String>("name", "Name").required());
+    schema.add(TypedParamSpec<Integer>("age", "Age"));
 
     Value parsed = parseDSL("{ age: 30 }");
     std::vector<std::string> errors;
@@ -73,7 +86,7 @@ TEST_F(JsonSchemaTest, SchemaValidationMissingRequired)
 TEST_F(JsonSchemaTest, SchemaValidationTypeMismatch)
 {
     Schema schema;
-    schema.add(TypedParamSpec<Integer>("age", "Age", false));
+    schema.add(TypedParamSpec<Integer>("age", "Age"));
 
     // age should be integer, but we pass string
     Value parsed = parseDSL("{ age: \"not_a_number\" }");
@@ -86,7 +99,7 @@ TEST_F(JsonSchemaTest, SchemaValidationTypeMismatch)
 TEST_F(JsonSchemaTest, SchemaValidationAllowedValues)
 {
     Schema schema;
-    schema.add(TypedParamSpec<std::string>("type", "Type", true).withAllowedValues({"rsa", "ec", "ed25519"}));
+    schema.add(TypedParamSpec<String>("type", "Type").withAllowedValues({"rsa", "ec", "ed25519"}));
 
     // Valid
     Value parsed1 = parseDSL("{ type: \"rsa\" }");
@@ -104,7 +117,7 @@ TEST_F(JsonSchemaTest, SchemaValidationAllowedValues)
 TEST_F(JsonSchemaTest, SchemaValidationRange)
 {
     Schema schema;
-    schema.add(TypedParamSpec<Integer>("size", "Size", false, 2048).withRange<Integer>(256, 8192));
+    schema.add(TypedParamSpec<Integer>("size", "Size").withRange<Integer>(256, 8192));
 
     // Valid
     Value parsed1 = parseDSL("{ size: 4096 }");
@@ -122,7 +135,7 @@ TEST_F(JsonSchemaTest, SchemaValidationRange)
 TEST_F(JsonSchemaTest, SchemaValidationNestedPath)
 {
     Schema schema;
-    schema.add(TypedParamSpec<std::string>("options.format", "Format", false, "pem"));
+    schema.add(TypedParamSpec<String>("options.format", "Format").withDefault("pem"));
 
     Value parsed = parseDSL("{ options: { format: \"der\" } }");
     std::vector<std::string> errors;
@@ -140,7 +153,7 @@ TEST_F(JsonSchemaTest, SchemaValidationNestedPath)
 TEST_F(JsonSchemaTest, SchemaValidationDeepNestedPath)
 {
     Schema schema;
-    schema.add(TypedParamSpec<std::string>("metadata.author.name", "Author name", true));
+    schema.add(TypedParamSpec<String>("metadata.author.name", "Author name").required());
 
     Value parsed = parseDSL("{ metadata: { author: { name: \"John Doe\" } } }");
     std::vector<std::string> errors;
@@ -158,7 +171,7 @@ TEST_F(JsonSchemaTest, SchemaValidationDeepNestedPath)
 TEST_F(JsonSchemaTest, SchemaValidationMissingDeepNested)
 {
     Schema schema;
-    schema.add(TypedParamSpec<std::string>("metadata.author.name", "Author name", true));
+    schema.add(TypedParamSpec<String>("metadata.author.name", "Author name").required());
 
     Value parsed = parseDSL("{ metadata: {} }");
     std::vector<std::string> errors;
@@ -170,7 +183,7 @@ TEST_F(JsonSchemaTest, SchemaValidationMissingDeepNested)
 TEST_F(JsonSchemaTest, SchemaValidationWithArray)
 {
     Schema schema;
-    schema.add(TypedParamSpec<Array>("tags", "Tags", false));
+    schema.add(TypedParamSpec<Array>("tags", "Tags"));
 
     Value parsed = parseDSL("{ tags: [\"dev\", \"ops\", \"prod\"] }");
     std::vector<std::string> errors;
@@ -186,11 +199,13 @@ TEST_F(JsonSchemaTest, SchemaValidationWithArray)
 TEST_F(JsonSchemaTest, SchemaValidationWithObject)
 {
     Schema schema;
-    schema.add(TypedParamSpec<Object>("config", "Config", false));
+    schema.add(TypedParamSpec<Object>("config", "Config"));
+    schema.add(TypedParamSpec<String>("config.host", "Hostname"));
+    schema.add(TypedParamSpec<Integer>("config.port", "Port"));
 
     Value parsed = parseDSL("{ config: { host: \"localhost\", port: 5432 } }");
     std::vector<std::string> errors;
-    EXPECT_TRUE(schema.validate(parsed, errors));
+    EXPECT_TRUE(schema.validate(parsed, errors)) << ::joinErrors(errors);
 
     auto* root = getObject(parsed);
     ASSERT_NE(root, nullptr);
@@ -203,7 +218,7 @@ TEST_F(JsonSchemaTest, SchemaValidationWithObject)
 TEST_F(JsonSchemaTest, SchemaValidationMin)
 {
     Schema schema;
-    schema.add(TypedParamSpec<Integer>("port", "Port", false, 8080).withMin(1024));
+    schema.add(TypedParamSpec<Integer>("port", "Port").withDefault(8080).withMin(1024));
 
     // Valid
     Value parsed1 = parseDSL("{ port: 8080 }");
@@ -219,7 +234,7 @@ TEST_F(JsonSchemaTest, SchemaValidationMin)
 TEST_F(JsonSchemaTest, SchemaValidationMax)
 {
     Schema schema;
-    schema.add(TypedParamSpec<Integer>("port", "Port", false, 8080).withMax(1024));
+    schema.add(TypedParamSpec<Integer>("port", "Port").withDefault(8080).withMax(1024));
 
     // Valid
     Value parsed1 = parseDSL("{ port: 443 }");
@@ -235,9 +250,9 @@ TEST_F(JsonSchemaTest, SchemaValidationMax)
 TEST_F(JsonSchemaTest, SchemaValidationMultipleErrors)
 {
     Schema schema;
-    schema.add(TypedParamSpec<std::string>("name", "Name", true));
-    schema.add(TypedParamSpec<Integer>("age", "Age", false).withRange(0, 150));
-    schema.add(TypedParamSpec<std::string>("email", "Email", true));
+    schema.add(TypedParamSpec<String>("name", "Name").required());
+    schema.add(TypedParamSpec<Integer>("age", "Age").withRange(0, 150));
+    schema.add(TypedParamSpec<String>("email", "Email").required());
 
     Value parsed = parseDSL("{ age: -10 }");
     std::vector<std::string> errors;
@@ -250,10 +265,10 @@ TEST_F(JsonSchemaTest, SchemaValidationMultipleErrors)
 TEST_F(JsonSchemaTest, SchemaValidationHelpGeneration)
 {
     Schema schema;
-    schema.add(TypedParamSpec<std::string>("type", "Key type", true).withAllowedValues({"rsa", "ec"}));
-    schema.add(TypedParamSpec<Integer>("size", "Key size", false, 2048).withRange(1024, 4096));
-    schema.add(TypedParamSpec<bool>("encrypt", "Encrypt the key", false, false));
-    schema.add(TypedParamSpec<std::string>("output", "Output path", true));
+    schema.add(TypedParamSpec<String>("type", "Key type").withAllowedValues({"rsa", "ec"}));
+    schema.add(TypedParamSpec<Integer>("size", "Key size").withRange(1024, 4096));
+    schema.add(TypedParamSpec<Boolean>("encrypt", "Encrypt the key"));
+    schema.add(TypedParamSpec<String>("output", "Output path"));
 
     std::string help = schema.generateHelp();
     ASSERT_FALSE(help.empty());

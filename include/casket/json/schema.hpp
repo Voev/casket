@@ -24,11 +24,9 @@ struct TypedParamSpec
 
     TypedParamSpec() = default;
 
-    TypedParamSpec(std::string p, std::string desc, bool req = false, nonstd::optional<T> def = std::nullopt)
+    TypedParamSpec(std::string p, std::string desc)
         : path(std::move(p))
         , description(std::move(desc))
-        , requiredValue(req)
-        , defaultValue(std::move(def))
     {
     }
 
