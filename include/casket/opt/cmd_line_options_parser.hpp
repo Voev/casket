@@ -159,7 +159,7 @@ public:
                 ss << (names[i].size() == 1 ? kSinglePrefix : kDoublePrefix) << names[i];
             }
 
-            if (option.minTokens() > 0)
+            if (option.maxTokens() > 0)
             {
                 ss << " arg";
             }
@@ -328,7 +328,7 @@ private:
                 os << (names[i].size() == 1 ? kSinglePrefix : kDoublePrefix) << names[i];
             }
 
-            if (option.minTokens() > 0)
+            if (option.maxTokens() > 0)
             {
                 os << " arg";
             }
