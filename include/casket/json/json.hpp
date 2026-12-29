@@ -8,3 +8,5 @@
 #include <casket/json/impl/parser_impl.hpp>
 #include <casket/json/schema.hpp>
 #include <casket/json/impl/schema_impl.hpp>
+#include <casket/json/serializer.hpp>
+#include <casket/json/impl/serializer_impl.hpp>
